@@ -283,13 +283,36 @@ class FieldPermissionTest extends TestCase
         }
     }
 
+    public function testAnArrayValueIsCheckedToo(): void
+    {
+        $GLOBALS['TL_DCA']['tl_news']['fields'] = self::textFields();
+
+        $this->expectException(ToolCallMistakeException::class);
+
+        $this->permission()->assertNoMarkupInPlainText('tl_news', ['subheadline' => ['value' => '<b>x</b>', 'unit' => 'h2']]);
+    }
+
+    public function testCommentsAndProcessingInstructionsCount(): void
+    {
+        $GLOBALS['TL_DCA']['tl_news']['fields'] = self::textFields();
+
+        foreach (['<!-- x -->', '<?php x', '<br/>', '<a href=x>'] as $value) {
+            try {
+                $this->permission()->assertNoMarkupInPlainText('tl_news', ['headline' => $value]);
+                $this->fail($value . ' must be refused.');
+            } catch (ToolCallMistakeException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testTextThatOnlyLooksLikeMarkupPasses(): void
     {
         $GLOBALS['TL_DCA']['tl_news']['fields'] = self::textFields();
 
         $this->permission()->assertNoMarkupInPlainText('tl_news', [
-            'headline'    => '5 < 6 und 7 > 3, ich <3 Contao',
-            'description' => 'Tom & Jerry',
+            'headline'    => '5 < 6 und 7 > 3, ich <3 Contao, a<b',
+            'description' => 'Tom & Jerry <name@example.com> [Seite](<https://example.com>)',
         ]);
         $this->addToAssertionCount(1);
     }

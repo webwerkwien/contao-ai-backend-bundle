@@ -39,6 +39,9 @@ class FieldPermission
      */
     private const UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
 
+    /** A tag, a comment or a processing instruction (see assertNoMarkupInPlainText()). */
+    private const TAG = '~</?[a-zA-Z][a-zA-Z0-9-]*(?=[\s/>])|<!--|<\?~';
+
     public function __construct(
         private readonly ContaoFramework $framework,
         private readonly AuthorizationCheckerInterface $authorizationChecker,
@@ -130,7 +133,9 @@ class FieldPermission
      * that keep their markup (`preserveTags`, `useRawRequestData`) are not checked.
      * Admins too: this is not a right.
      *
-     * Only tag-like text counts (`<b`, `</`, `<!--`, `<?`): "5 < 6" and "<3" pass.
+     * Only a tag counts: a name followed by a space, `>` or `/` (`<b>`, `</p>`, `<img src…`),
+     * a comment or a processing instruction. "5 < 6", "a<b", "<3", `<name@example.com>` and
+     * `<https://…>` pass. An array value (a pair, a list) is checked as its JSON.
      *
      * @param array<array-key, mixed> $values field => value as the write sends it
      *
@@ -149,7 +154,9 @@ class FieldPermission
         foreach ($values as $field => $value) {
             $definition = $GLOBALS['TL_DCA'][$table]['fields'][(string) $field] ?? null;
 
-            if (\is_string($value) && \is_array($definition) && self::isPlainText($definition) && 1 === preg_match('/<[a-zA-Z!\/?]/', $value)) {
+            $text = \is_array($value) ? (string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : $value;
+
+            if (\is_string($text) && \is_array($definition) && self::isPlainText($definition) && 1 === preg_match(self::TAG, $text)) {
                 $offenders[] = (string) $field;
             }
         }
