@@ -693,6 +693,9 @@ abstract class AbstractCoreCommandTool
             array_filter($fields, static fn ($value): bool => null !== $value),
         );
 
+        // A title or headline takes text, not tags (see FieldPermission::assertNoMarkupInPlainText()).
+        $this->fieldPermission->assertNoMarkupInPlainText($table, array_filter($fields, static fn ($value): bool => null !== $value));
+
         return $out;
     }
 

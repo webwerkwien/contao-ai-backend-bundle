@@ -10,6 +10,7 @@ use Contao\DC_File;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Webwerkwien\ContaoAiBackendBundle\Exception\ToolAccessDeniedException;
+use Webwerkwien\ContaoAiBackendBundle\Exception\ToolCallMistakeException;
 use Webwerkwien\ContaoAiBackendBundle\Security\FieldPermission;
 
 /**
@@ -242,5 +243,80 @@ class FieldPermissionTest extends TestCase
         $this->expectExceptionMessageMatches('/das Feld: tl_page\.published\./');
 
         $this->permission()->assertCreatable($this->user(), 'tl_page', ['published' => '1', 'type' => 'regular']);
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function textFields(): array
+    {
+        return [
+            'headline'    => ['inputType' => 'text', 'sql' => "varchar(255) NOT NULL default ''"],
+            'description' => ['inputType' => 'textarea', 'eval' => ['decodeEntities' => true], 'sql' => 'text NULL'],
+            'subheadline' => ['inputType' => 'inputUnit', 'sql' => 'text NULL'],
+            'teaser'      => ['inputType' => 'textarea', 'eval' => ['rte' => 'tinyMCE'], 'sql' => 'text NULL'],
+            'answer'      => ['inputType' => 'textarea', 'eval' => ['allowHtml' => true], 'sql' => 'text NULL'],
+            'code'        => ['inputType' => 'textarea', 'eval' => ['preserveTags' => true], 'sql' => 'text NULL'],
+            'raw'         => ['inputType' => 'textarea', 'eval' => ['useRawRequestData' => true], 'sql' => 'text NULL'],
+        ];
+    }
+
+    /**
+     * A tag in a title or headline is refused back to the model (since v1.4.0): Contao 5
+     * stores it encoded, so the editor would see the tag as characters.
+     */
+    public function testMarkupInAPlainTextFieldIsRefusedToTheModel(): void
+    {
+        $GLOBALS['TL_DCA']['tl_news']['fields'] = self::textFields();
+
+        try {
+            $this->permission()->assertNoMarkupInPlainText('tl_news', [
+                'headline'    => 'Neu: <b>Sommerfest</b>',
+                'description' => '<img src=x onerror=alert(1)>',
+                'subheadline' => '{"value":"</p>Text","unit":"h2"}',
+                'teaser'      => '<p>Erlaubt</p>',
+            ]);
+            $this->fail('Markup in a plain-text field must be refused.');
+        } catch (ToolCallMistakeException $e) {
+            $this->assertStringStartsWith('Kein HTML in "headline", "description", "subheadline":', $e->getMessage());
+            $this->assertStringContainsString('Es wurde nichts geschrieben.', $e->getMessage());
+        }
+    }
+
+    public function testTextThatOnlyLooksLikeMarkupPasses(): void
+    {
+        $GLOBALS['TL_DCA']['tl_news']['fields'] = self::textFields();
+
+        $this->permission()->assertNoMarkupInPlainText('tl_news', [
+            'headline'    => '5 < 6 und 7 > 3, ich <3 Contao',
+            'description' => 'Tom & Jerry',
+        ]);
+        $this->addToAssertionCount(1);
+    }
+
+    public function testRichTextAndPreservedFieldsKeepTheirMarkup(): void
+    {
+        $GLOBALS['TL_DCA']['tl_news']['fields'] = self::textFields();
+
+        $this->permission()->assertNoMarkupInPlainText('tl_news', [
+            'teaser' => '<p><strong>a</strong></p>',
+            'answer' => '<ul><li>b</li></ul>',
+            'code'   => '<?php echo 1;',
+            'raw'    => '<script>ok()</script>',
+            'other'  => '<b>not in the DCA</b>',
+        ]);
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * Not a right: an admin's chat gets the same answer.
+     */
+    public function testACreateIsCheckedForAdminsToo(): void
+    {
+        $GLOBALS['TL_DCA']['tl_news']['fields'] = self::textFields();
+
+        $this->expectException(ToolCallMistakeException::class);
+
+        $this->permission()->assertCreatable($this->user(admin: true), 'tl_news', ['headline' => '<i>x</i>']);
     }
 }

@@ -12,6 +12,7 @@ use Contao\StringUtil;
 use Contao\Widget;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Webwerkwien\ContaoAiBackendBundle\Exception\ToolAccessDeniedException;
+use Webwerkwien\ContaoAiBackendBundle\Exception\ToolCallMistakeException;
 
 /**
  * The field rights of the back end ("Erlaubte Felder", `alexf`) for the chat's writes.
@@ -115,6 +116,70 @@ class FieldPermission
     {
         $this->refuse($table, $this->deniedOnCreate($user, $table, $values));
         $this->assertFilesReachable($user, $table, $values);
+        $this->assertNoMarkupInPlainText($table, $values);
+    }
+
+    /**
+     * Markup in a plain-text field is the model's mistake, said back to it.
+     *
+     * A title, headline, question or description takes text, not HTML. Contao 5
+     * prints such fields as stored in its back-end lists, and the core stores a tag
+     * there encoded, so the editor would see `<b>` as characters; Contao 6 escapes
+     * it on output with the same result. Refusing it gives the model the chance to
+     * send the text without tags. Rich-text fields (`rte`, `allowHtml`) and fields
+     * that keep their markup (`preserveTags`, `useRawRequestData`) are not checked.
+     * Admins too: this is not a right.
+     *
+     * Only tag-like text counts (`<b`, `</`, `<!--`, `<?`): "5 < 6" and "<3" pass.
+     *
+     * @param array<array-key, mixed> $values field => value as the write sends it
+     *
+     * @throws ToolCallMistakeException naming every field with markup
+     */
+    public function assertNoMarkupInPlainText(string $table, array $values): void
+    {
+        if ([] === $values) {
+            return;
+        }
+
+        $this->loadDca($table);
+
+        $offenders = [];
+
+        foreach ($values as $field => $value) {
+            $definition = $GLOBALS['TL_DCA'][$table]['fields'][(string) $field] ?? null;
+
+            if (\is_string($value) && \is_array($definition) && self::isPlainText($definition) && 1 === preg_match('/<[a-zA-Z!\/?]/', $value)) {
+                $offenders[] = (string) $field;
+            }
+        }
+
+        if ([] === $offenders) {
+            return;
+        }
+
+        throw new ToolCallMistakeException(\sprintf(
+            'Kein HTML in %s: Diese Felder nehmen nur reinen Text, Tags erscheinen dort als Zeichen. '
+            . 'Den Wert ohne Tags senden; formatieren lässt sich nur in Textfeldern wie "text" oder "teaser". '
+            . 'Es wurde nichts geschrieben.',
+            implode(', ', array_map(static fn (string $field): string => '"' . $field . '"', $offenders)),
+        ));
+    }
+
+    /**
+     * A text field whose widget stores text, not markup.
+     *
+     * @param array<string, mixed> $definition
+     */
+    public static function isPlainText(array $definition): bool
+    {
+        if (!\in_array($definition['inputType'] ?? null, ['text', 'textarea', 'inputUnit'], true)) {
+            return false;
+        }
+
+        $eval = \is_array($definition['eval'] ?? null) ? $definition['eval'] : [];
+
+        return empty($eval['allowHtml']) && empty($eval['preserveTags']) && empty($eval['useRawRequestData']) && empty($eval['rte']);
     }
 
     /**

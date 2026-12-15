@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The project adheres to [Semantic Versioning](https://semver.org/); what counts as its public surface since 1.0.0 is listed in the README under *Stability*.
 
+## v1.4.0 — 2026-12-15
+
+Works with the same core versions as v1.3.0.
+
+### Changed
+- A tag in a plain-text field (a title, headline, question, description) is refused back to
+  the model, which then sends the text without it. Rich-text fields such as `text` and
+  `teaser` keep their markup. This applies to creating, updating and the overrides of a clone,
+  for every user.
+
 ## v1.3.0 — 2026-11-13
 
 The file tools need contao-ai-core-bundle v1.18.0 and appear only where it is installed;

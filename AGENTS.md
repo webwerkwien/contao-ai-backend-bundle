@@ -138,6 +138,14 @@ that existed before the fix, and that could not be rewritten, is the proof.
   way needs the call itself. Contao checks the mounts only in the file picker, not on
   save, and the chat has no picker. The value forms it reads must stay those the core
   converts: a serialized value counts only as a list that serializes back to the same text.
+- **Plain-text fields take no tags** (v1.4.0): `FieldPermission::assertNoMarkupInPlainText()`
+  answers a tag in a `text`, `textarea` or `inputUnit` field without `rte`, `allowHtml`,
+  `preserveTags` or `useRawRequestData` as the model's mistake (`ToolCallMistakeException`),
+  so it sends the text again without tags. Admins too; it is not a right. It runs where the
+  file check runs: `buildSetOptions()`, `assertCreatable()`, the overrides of `record_clone`.
+  Only tag-like text counts (`<b`, `</`, `<!--`, `<?`). The core stores such a value encoded
+  on Contao 5 from v1.19.0 anyway; without this check the editor would see the tag as
+  characters.
 - **Every record the chat touches passes `DataContainerAccess`** (v0.18.0): Contao's data
   container voters, `isGranted('contao_dc.<table>', <action>)`, asked with the action
   `DC_Table` builds — `assertCreate($table, $new)`, `assertRead`, `assertUpdate($table, $id,
