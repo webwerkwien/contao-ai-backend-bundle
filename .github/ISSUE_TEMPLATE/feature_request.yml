@@ -1,0 +1,26 @@
+name: Suggestion
+description: Propose a change or a new feature. If you want to implement it yourself, say so here first.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What do you want to achieve, and what stands in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+    validations:
+      required: true
+  - type: dropdown
+    id: pr
+    attributes:
+      label: Would you like to open a pull request for it?
+      options:
+        - "No"
+        - "Yes, once the change is agreed"
+    validations:
+      required: true
